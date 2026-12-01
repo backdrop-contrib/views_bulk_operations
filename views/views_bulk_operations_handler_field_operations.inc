@@ -7,9 +7,13 @@
 */
 
 class ViewsBulkOperationsHandlerFieldOperations extends views_handler_field_entity {
-  var $revision = FALSE;
+  public $revision = FALSE;
 
-  function init(&$view, &$options) {
+  private static $incompatible_core_actions = array(
+    'action::user_cancel_user_action',
+  );
+
+  public function init(&$view, &$options) {
     parent::init($view, $options);
 
     // Update old settings. This may not be necessary in Backdrop as we are
@@ -57,7 +61,7 @@ class ViewsBulkOperationsHandlerFieldOperations extends views_handler_field_enti
     }
   }
 
-  function option_definition() {
+  public function option_definition() {
     $options = parent::option_definition();
 
     $options['vbo_settings'] = array(
@@ -80,7 +84,7 @@ class ViewsBulkOperationsHandlerFieldOperations extends views_handler_field_enti
     return $options;
   }
 
-  function unpack_operations(&$translatable, $storage, $option, $definition, $parents, $keys) {
+  public function unpack_operations(&$translatable, $storage, $option, $definition, $parents, $keys) {
     $translatable[] = array(
       'value' => t('- Choose an operation -'),
       'keys' => array_merge($keys, array('noop')),
@@ -95,7 +99,7 @@ class ViewsBulkOperationsHandlerFieldOperations extends views_handler_field_enti
     }
   }
 
-  function options_form(&$form, &$form_state) {
+  public function options_form(&$form, &$form_state) {
     parent::options_form($form, $form_state);
 
     $form['#attached']['css'][] = backdrop_get_path('module', 'views_bulk_operations') . '/css/views_bulk_operations_admin.css';
@@ -164,6 +168,11 @@ class ViewsBulkOperationsHandlerFieldOperations extends views_handler_field_enti
     $entity_type = $this->get_entity_type();
     $options = $this->options['vbo_operations'];
     foreach (views_bulk_operations_get_applicable_operations($entity_type, $options) as $operation_id => $operation) {
+      // Skip core actions that are incompatible.
+      if (in_array($operation_id, self::$incompatible_core_actions, TRUE)) {
+        continue;
+      }
+    
       $operation_options = !empty($options[$operation_id]) ? $options[$operation_id] : array();
       
       // Used to hide options that do not apply to non-VBO actions. 
@@ -222,7 +231,7 @@ class ViewsBulkOperationsHandlerFieldOperations extends views_handler_field_enti
     }
   }
 
-  function options_validate(&$form, &$form_state) {
+  public function options_validate(&$form, &$form_state) {
     parent::options_validate($form, $form_state);
 
     $entity_type = $this->get_entity_type();
@@ -239,7 +248,7 @@ class ViewsBulkOperationsHandlerFieldOperations extends views_handler_field_enti
     }
   }
 
-  function options_submit(&$form, &$form_state) {
+  public function options_submit(&$form, &$form_state) {
     parent::options_submit($form, $form_state);
 
     $entity_type = $this->get_entity_type();
@@ -258,7 +267,7 @@ class ViewsBulkOperationsHandlerFieldOperations extends views_handler_field_enti
   /**
    * Returns the value of a vbo option.
    */
-  function get_vbo_option($key, $default = NULL) {
+  public function get_vbo_option($key, $default = NULL) {
     return isset($this->options['vbo_settings'][$key]) ? $this->options['vbo_settings'][$key] : $default;
   }
 
@@ -266,7 +275,7 @@ class ViewsBulkOperationsHandlerFieldOperations extends views_handler_field_enti
    * If the view is using a table style, provide a
    * placeholder for a "select all" checkbox.
    */
-  function label() {
+  public function label() {
     if (!empty($this->view->style_plugin) && $this->view->style_plugin instanceof views_plugin_style_table && !$this->options['vbo_settings']['force_single']) {
       return '<!--views-bulk-operations-select-all-->';
     }
@@ -282,7 +291,7 @@ class ViewsBulkOperationsHandlerFieldOperations extends views_handler_field_enti
   /**
    * The form which replaces the placeholder from render().
    */
-  function views_form(&$form, &$form_state) {
+  public function views_form(&$form, &$form_state) {
     // The view is empty, abort.
     if (empty($this->view->result)) {
       return;

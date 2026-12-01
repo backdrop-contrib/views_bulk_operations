@@ -68,6 +68,7 @@ function views_bulk_operations_load_action_includes() {
     'modify.vboaction',
     'script.vboaction',
     'user_roles.vboaction',
+    'user_cancel.vboaction',
     'display_message.vboaction',
     'send_email.vboaction',
     'goto.vboaction',
@@ -175,28 +176,6 @@ function views_bulk_operations_operation_plugin_info() {
 }
 
 /**
- * Implements hook_ctools_plugin_type().
- */
-// function views_bulk_operations_ctools_plugin_type() {
-//   return array(
-//     'operation_types' => array(
-//       'classes' => array(
-//         'handler',
-//       ),
-//     ),
-//   );
-// }
-
-/**
- * Implements hook_ctools_plugin_directory().
- */
-// function views_bulk_operations_ctools_plugin_directory($module, $plugin) {
-//   if ($module == 'views_bulk_operations') {
-//     return 'plugins/' . $plugin;
-//   }
-// }
-
-/**
  * Fetch metadata for a specific operation type plugin.
  *
  * @param $operation_type
@@ -218,8 +197,6 @@ function views_bulk_operations_get_operation_type($operation_type = NULL) {
     }
     return $plugins;
   }
-  // ctools_include('plugins');
-  // return ctools_get_plugins('views_bulk_operations', 'operation_types', $operation_type);
 }
 
 /**
@@ -230,8 +207,6 @@ function views_bulk_operations_get_operation_type($operation_type = NULL) {
  */
 function views_bulk_operations_get_operation_types() {
   return views_bulk_operations_get_operation_type();
-  // ctools_include('plugins');
-  // return ctools_get_plugins('views_bulk_operations', 'operation_types');
 }
 
 /**

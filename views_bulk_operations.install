@@ -14,7 +14,7 @@ function views_bulk_operations_update_1000(&$sandbox) {
   if (!isset($sandbox['progress'])) {
     $sandbox['views'] = config_get_names_with_prefix('views.view');
     $sandbox['progress'] = 0;
-    $sandbox['max'] = count($sandbox['views']) - 1;
+    $sandbox['max'] = count($sandbox['views']);
     $sandbox['map'] = array(
       'action::views_bulk_operations_archive_action' => 'action::views_bulk_operations_archive_vboaction',
       'action::views_bulk_operations_argument_selector_action' => 'action::views_bulk_operations_argument_selector_vboaction',
@@ -31,6 +31,7 @@ function views_bulk_operations_update_1000(&$sandbox) {
       'action::system_send_email_action' => 'action::views_bulk_operations_send_email_vboaction',
       'action::views_bulk_operations_script_action' => 'action::views_bulk_operations_script_vboaction',
       'action::views_bulk_operations_user_roles_action' => 'action::views_bulk_operations_user_roles_vboaction',
+      'action::views_bulk_operations_user_cancel_action' => 'action::views_bulk_operations_user_cancel_vboaction',
       'action::pathauto_node_update_action' => 'action::path_node_update_action',
       'action::pathauto_taxonomy_term_update_action' => 'action::path_taxonomy_term_update_action',
       'action::pathauto_user_update_action' => 'action::path_user_update_action',
@@ -64,5 +65,147 @@ function views_bulk_operations_update_1000(&$sandbox) {
     $sandbox['progress']++;
     $limit--;
   }
+  $sandbox['#finished'] = empty($sandbox['max']) ? 1 : ($sandbox['progress'] / $sandbox['max']);
+}
+
+/**
+ * Replace the incompatible core user-cancel action in Views configurations.
+ */
+function views_bulk_operations_update_1001(&$sandbox) {
+  // Process 5 views at a time.
+  $limit = 5;
+  if (!isset($sandbox['progress'])) {
+    $sandbox['views'] = config_get_names_with_prefix('views.view');
+    $sandbox['progress'] = 0;
+    $sandbox['max'] = count($sandbox['views']);
+  }
+
+  while ($limit > 0 && $sandbox['progress'] < $sandbox['max']) {
+    $name = $sandbox['views'][$sandbox['progress']];
+    $config = config($name);
+    $view = $config->get();
+    $has_user_entity = FALSE;
+
+    $base_data = views_fetch_data($view['base_table']);
+    if (!empty($base_data['table']['entity type']) && $base_data['table']['entity type'] == 'user') {
+      $has_user_entity = TRUE;
+    }
+
+    if (!$has_user_entity) {
+      foreach ($view['display'] as $display) {
+        if (empty($display['display_options']['relationships'])) {
+          continue;
+        }
+        foreach ($display['display_options']['relationships'] as $relationship) {
+          if (empty($relationship['table']) || empty($relationship['field'])) {
+            continue;
+          }
+          $table = views_move_table($relationship['table']);
+          $table_data = views_fetch_data($table, FALSE);
+          if (empty($table_data[$relationship['field']]['relationship']['base'])) {
+            continue;
+          }
+          $related_table = $table_data[$relationship['field']]['relationship']['base'];
+          $related_data = views_fetch_data($related_table);
+          if (!empty($related_data['table']['entity type']) && $related_data['table']['entity type'] == 'user') {
+            $has_user_entity = TRUE;
+            break 2;
+          }
+        }
+      }
+    }
+
+    if ($has_user_entity) {
+      $old_operation = 'action::user_cancel_user_action';
+      $new_operation = 'action::views_bulk_operations_user_cancel_vboaction';
+      $fixed = FALSE;
+
+      foreach ($view['display'] as $display_name => $info) {
+        if (empty($info['display_options']['fields'])) {
+          continue;
+        }
+        foreach ($info['display_options']['fields'] as $field_name => $field_info) {
+          if (strpos($field_name, 'views_bulk_operations') !== 0 || !isset($field_info['vbo_operations'][$old_operation])) {
+            continue;
+          }
+
+          $operations = $field_info['vbo_operations'];
+          $operation_options = $operations[$old_operation];
+          if (isset($operations[$new_operation])) {
+            $existing_options = $operations[$new_operation];
+            $operation_options = array_replace($operation_options, $existing_options);
+            $operation_options['selected'] = !empty($operations[$old_operation]['selected']) || !empty($existing_options['selected']);
+          }
+
+          $path = "display.$display_name.display_options.fields.$field_name.vbo_operations";
+          $config->set("$path.$new_operation", $operation_options);
+          $config->clear("$path.$old_operation");
+          $fixed = TRUE;
+        }
+      }
+
+      if ($fixed) {
+        $config->save();
+      }
+    }
+
+    $sandbox['progress']++;
+    $limit--;
+  }
+
+  $sandbox['#finished'] = empty($sandbox['max']) ? 1 : ($sandbox['progress'] / $sandbox['max']);
+}
+
+/**
+ * Convert the D7 VBO user-cancel action in Views configurations.
+ */
+function views_bulk_operations_update_1002(&$sandbox) {
+  // Process 5 views at a time.
+  $limit = 5;
+  if (!isset($sandbox['progress'])) {
+    $sandbox['views'] = config_get_names_with_prefix('views.view');
+    $sandbox['progress'] = 0;
+    $sandbox['max'] = count($sandbox['views']);
+  }
+
+  $old_operation = 'action::views_bulk_operations_user_cancel_action';
+  $new_operation = 'action::views_bulk_operations_user_cancel_vboaction';
+  while ($limit > 0 && $sandbox['progress'] < $sandbox['max']) {
+    $name = $sandbox['views'][$sandbox['progress']];
+    $config = config($name);
+    $view = $config->get();
+    $fixed = FALSE;
+
+    foreach ($view['display'] as $display_name => $info) {
+      if (empty($info['display_options']['fields'])) {
+        continue;
+      }
+      foreach ($info['display_options']['fields'] as $field_name => $field_info) {
+        if (strpos($field_name, 'views_bulk_operations') !== 0 || !isset($field_info['vbo_operations'][$old_operation])) {
+          continue;
+        }
+
+        $operations = $field_info['vbo_operations'];
+        $operation_options = $operations[$old_operation];
+        if (isset($operations[$new_operation])) {
+          $existing_options = $operations[$new_operation];
+          $operation_options = array_replace($operation_options, $existing_options);
+          $operation_options['selected'] = !empty($operations[$old_operation]['selected']) || !empty($existing_options['selected']);
+        }
+
+        $path = "display.$display_name.display_options.fields.$field_name.vbo_operations";
+        $config->set("$path.$new_operation", $operation_options);
+        $config->clear("$path.$old_operation");
+        $fixed = TRUE;
+      }
+    }
+
+    if ($fixed) {
+      $config->save();
+    }
+    $sandbox['progress']++;
+    $limit--;
+  }
+
   $sandbox['#finished'] = empty($sandbox['max']) ? 1 : ($sandbox['progress'] / $sandbox['max']);
 }
